@@ -2,6 +2,7 @@
   "sources": {
     "anthropic_research": {
       "seen": [
+        "https://www.anthropic.com/research/2026-midterms",
         "https://www.anthropic.com/research/81k-economics",
         "https://www.anthropic.com/research/AI-assistance-coding-skills",
         "https://www.anthropic.com/research/AI-resistant-technical-evaluations",
