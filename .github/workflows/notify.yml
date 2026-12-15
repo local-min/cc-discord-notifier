@@ -2,8 +2,9 @@ name: notify
 
 on:
   schedule:
-    # 毎時 0 分は GitHub 全体の高負荷帯で、schedule イベントが遅延・欠落しやすい
-    # （公式ドキュメント記載）。混雑を避けて毎時 23 分に実行する。
+    # 主な起動経路は scheduler-worker（Cloudflare Worker）からの 15 分ごとの workflow_dispatch。
+    # schedule は 1 日に数回しか発火しないことが多いが（#6）、Worker が止まったときの予備として残す。
+    # 毎時 0 分は GitHub 全体の高負荷帯で遅延・欠落しやすいため避けて毎時 23 分にしている。
     - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
