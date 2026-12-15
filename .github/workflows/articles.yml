@@ -15,6 +15,10 @@ on:
         description: "既読かどうかに関係なく各配信元の先頭 1 件を処理する（state.json は更新しない）"
         type: boolean
         default: false
+      scheduled_at:
+        description: "外部スケジューラの予定時刻（ISO 8601, UTC）。遅延の記録用で、処理内容は変わらない"
+        type: string
+        default: ""
   pull_request:
     paths:
       - "anthropic-articles-notifier/**"
@@ -78,9 +82,25 @@ jobs:
       run:
         working-directory: anthropic-articles-notifier
     steps:
+      # 既定の checkout は起動した時点のコミットを取得する。concurrency で前の run を待った run が
+      # その run の保存した state.json を読めず再投稿しないよう、ジョブ開始時点のブランチ先頭を取得する
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref }}
           persist-credentials: true
+
+      - name: Log trigger
+        env:
+          SCHEDULED_AT: ${{ inputs.scheduled_at }}
+        run: |
+          echo "event=${GITHUB_EVENT_NAME} sha=$(git rev-parse --short HEAD) scheduled_at=${SCHEDULED_AT:--}"
+          if [ -n "${SCHEDULED_AT}" ]; then
+            if scheduled=$(date -u -d "${SCHEDULED_AT}" +%s 2>/dev/null); then
+              echo "予定時刻からの遅延: $(( $(date -u +%s) - scheduled )) 秒"
+            else
+              echo "scheduled_at を時刻として解釈できない"
+            fi
+          fi
 
       - name: Install uv
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
