@@ -1,6 +1,6 @@
 # anthropic-articles-notifier
 
-[claude.dev](https://claude.dev/) のブログと [Anthropic Research](https://www.anthropic.com/research) の新着記事を GitHub Actions で毎時チェックし、タイトルと概要を Claude Haiku 5.5（`claude-haiku-5-5`）で日本語にして Discord チャンネルへ配信するワークフロー。
+[claude.dev](https://claude.dev/) のブログと [Anthropic Research](https://www.anthropic.com/research) の新着記事を GitHub Actions で 15 分ごとにチェックし、タイトルと概要を Claude Haiku 5.5（`claude-haiku-5-5`）で日本語にして Discord チャンネルへ配信するワークフロー。
 
 > このサブプロジェクトは GitHub Actions（`.github/workflows/articles.yml`、リポジトリ直下）から
 > `anthropic-articles-notifier/` を作業ディレクトリとして実行される。
@@ -16,7 +16,8 @@ Anthropic Research で一覧ページ（`/research`）を使わないのは、�
 
 ## 動作概要
 
-- 毎時 37 分 (UTC) に `articles_notifier.main` を実行（毎時 0 分は GitHub 側の高負荷帯で schedule が欠落しやすいため回避）
+- [scheduler-worker](../scheduler-worker/README.md) が 15 分ごとに `workflow_dispatch` で起動し、`articles_notifier.main` を実行
+  - 毎時 37 分 (UTC) の `schedule` は Worker が止まったときの予備（GitHub の `schedule` は 1 日に数回しか発火しないことが多い）
 - 配信元ごとに現在公開中の記事 URL を取得し、`state.json` の既読 URL と比べて未知のものを新着とする
 - 新着は公開日の古い順に、タイトルと概要を日本語に訳して Discord へ Embed で投稿（原題・著者・公開日・サムネイル付き）
 - 1 記事投稿するごとに `state.json` を更新し、ワークフローが commit / push する

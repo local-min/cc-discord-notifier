@@ -1,6 +1,6 @@
 # claude-code-release-notifier
 
-Anthropic の [Claude Code](https://github.com/anthropics/claude-code) の新リリースを GitHub Actions で毎時監視し、新機能と Breaking Change のみを Claude Haiku 5.5（`claude-haiku-5-5`）で日本語化して Discord チャンネルへ配信するワークフロー。
+Anthropic の [Claude Code](https://github.com/anthropics/claude-code) の新リリースを GitHub Actions で 15 分ごとに監視し、新機能と Breaking Change のみを Claude Haiku 5.5（`claude-haiku-5-5`）で日本語化して Discord チャンネルへ配信するワークフロー。
 
 詳細な設計は [`doc/claude-code-discord-notifier-spec.md`](doc/claude-code-discord-notifier-spec.md) を参照。
 
@@ -9,7 +9,8 @@ Anthropic の [Claude Code](https://github.com/anthropics/claude-code) の新リ
 
 ## 動作概要
 
-- 毎時 23 分 (UTC) に GitHub Actions（`ubuntu-slim` ランナー）が `notifier.main` を実行（毎時 0 分は高負荷で schedule が欠落しやすいため回避）
+- [scheduler-worker](../scheduler-worker/README.md) が 15 分ごとに `workflow_dispatch` で起動し、GitHub Actions（`ubuntu-slim` ランナー）が `notifier.main` を実行
+  - 毎時 23 分 (UTC) の `schedule` は Worker が止まったときの予備（GitHub の `schedule` は 1 日に数回しか発火しないことが多い）
 - `anthropics/claude-code` の Releases API を `state.json` の `last_release_id` より新しいものに限定して取得
 - 本文を行単位の正規表現でパースし、`Added` と `Breaking`/`Removed`/`Deprecated` を抽出、その他は件数のみ集計
 - Claude Haiku 5.5 に構造化出力（effort `medium`）で項目をバッチ翻訳

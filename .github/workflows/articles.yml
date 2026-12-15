@@ -2,8 +2,8 @@ name: articles
 
 on:
   schedule:
-    # 毎時 0 分は GitHub 全体の高負荷帯で schedule が遅延・欠落しやすいため避け、
-    # notify（毎時 23 分）とも重ならない毎時 37 分に実行する
+    # 主な起動経路は scheduler-worker（Cloudflare Worker）からの 15 分ごとの workflow_dispatch。
+    # schedule は Worker が止まったときの予備（#6）。毎時 0 分の高負荷帯と notify（毎時 23 分）を避けて毎時 37 分にしている。
     - cron: "37 * * * *"
   workflow_dispatch:
     inputs:
