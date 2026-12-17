@@ -9,7 +9,9 @@
 
 3 で投稿されなかったと分かれば保留を外し、次回また試す。投稿されたか分からないとき
 （応答待ちのタイムアウトなど）や 3 と 4 の間で落ちたときは保留が残る。保留中の記事は
-自動では送り直さず、Discord に確認依頼を 1 回だけ投稿し、手動実行の resolve_pending で解消する。
+自動では送り直さず、Discord に確認依頼を 1 回だけ投稿する。保留は手動実行の resolve_pending と
+resolve_target で 1 件ずつ解消する（まとめて解消すると、投稿済みの記事を送り直したり、
+未投稿の記事を既読にしたりしかねないため）。
 """
 
 from __future__ import annotations
@@ -46,6 +48,10 @@ Post = Callable[[dict], str | None]
 Persist = Callable[[str | None], None]
 
 
+class TargetError(RuntimeError):
+    """resolve_target が保留中の記事 1 件を指していない。"""
+
+
 def _configure_logging() -> None:
     logging.basicConfig(
         level=logging.INFO,
@@ -63,18 +69,55 @@ def _build(source: Source, article: Article, translate: Translate) -> dict:
     )
 
 
-def _hold(current: SourceState, url: str, now: datetime) -> None:
+def target_key(source_key: str, url: str) -> str:
+    """resolve_target に指定する、保留中の記事 1 件のキー（配信元キー + 半角スペース + URL）。"""
+    return f"{source_key} {url}"
+
+
+def find_target(state: State, target: str) -> tuple[str, str]:
+    """resolve_target に完全一致する保留を探し、(配信元キー, URL) を返す。
+
+    Raises:
+        TargetError: 形式が違う、一致する保留がない、または複数ある。
+    """
+    parts = target.split()
+    if len(parts) != 2:
+        raise TargetError(f"resolve_target は「配信元キー URL」の形で指定する: {target!r}")
+    key, url = parts
+    src = state.sources.get(key)
+    matches = [p for p in src.pending if p.url == url] if src else []
+    if not matches:
+        raise TargetError(
+            f"resolve_target に一致する保留がない（解消済みか、キーか URL が違う）: {target}"
+        )
+    if len(matches) > 1:
+        raise TargetError(f"resolve_target に一致する保留が複数ある: {target}")
+    return key, url
+
+
+def _hold(current: SourceState, url: str, now: datetime) -> PendingArticle | None:
+    """投稿の直前に保留として記録する。既に保留中だった記事は、変更前の保留を返す。"""
     for pending in current.pending:
         if pending.url == url:
+            previous = pending.model_copy()
             # 投稿し直すときは、また結果が分からなければ改めて知らせる
             pending.reason = "unconfirmed"
             pending.alerted = False
-            return
+            return previous
     current.pending.append(PendingArticle(url=url, since=now))
+    return None
 
 
 def _unhold(current: SourceState, url: str) -> None:
     current.pending = [p for p in current.pending if p.url != url]
+
+
+def _restore(current: SourceState, url: str, previous: PendingArticle | None) -> None:
+    """投稿しなかった記事の保留を、_hold の前の状態に戻す（元からの保留は外さない）。"""
+    if previous is None:
+        _unhold(current, url)
+    else:
+        current.pending = [previous if p.url == url else p for p in current.pending]
 
 
 def _record(current: SourceState, url: str, message_id: str | None, now: datetime) -> None:
@@ -97,24 +140,29 @@ def _deliver(
 ) -> None:
     """記事を 1 件投稿する。
 
+    既に保留中の記事（resolve_pending=deliver で投稿し直すもの）は、投稿できなかったときも
+    保留のまま残す。保留を外すと、次回の定期実行で自動的に投稿されてしまうため。
+
     Raises:
-        DeliveryError: 投稿されなかった（保留は外したので、次回また試す）。
+        DeliveryError: 投稿されなかった（新しい記事は保留を外したので、次回また試す）。
         DeliveryUnknown: 投稿されたか分からない（保留のまま残す）。
     """
     embed = _build(source, article, translate)
-    _hold(current, article.url, now)
+    previous = _hold(current, article.url, now)
     try:
         persist(f"chore(articles-state): hold {article.url} before posting")
     except Exception:
-        # 保留を push できなければ投稿しない。投稿していない保留が残らないよう取り消す
-        _unhold(current, article.url)
+        # 保留を push できなければ投稿しない。投稿していないので、保留を投稿前の状態に戻す
+        _restore(current, article.url, previous)
         persist(None)
         raise
     try:
         message_id = post(embed)
     except DeliveryError:
-        _unhold(current, article.url)
-        persist(f"chore(articles-state): unhold {article.url} after failed post")
+        if previous is None:
+            _unhold(current, article.url)
+            persist(f"chore(articles-state): unhold {article.url} after failed post")
+        # 投稿し直しに失敗した記事は保留のまま残し、改めて確認を求める
         raise
     _record(current, article.url, message_id, now)
     persist(f"chore(articles-state): mark {article.url} as delivered")
@@ -133,8 +181,13 @@ def process_source(
     persist: Persist,
     now: datetime,
     resolve: str = "none",
+    target_url: str | None = None,
 ) -> bool:
-    """1 配信元分の処理。すべて成功したら True を返す。"""
+    """1 配信元分の処理。すべて成功したら True を返す。
+
+    resolve が deliver / skip で target_url を渡したときは、その保留 1 件だけを解消する。
+    ほかの保留はそのまま残し、未知の記事は通常どおり処理する。
+    """
     urls = source.discover(http)
     if not urls:
         # サイト構成が変わって 1 件も取れなくなった可能性が高い。黙って成功扱いにせず失敗させる。
@@ -154,25 +207,16 @@ def process_source(
         logger.info("%s: 初回のため %d 件を既読として登録（配信なし）", source.label, len(urls))
         return True
 
-    if current.pending and resolve == "skip":
-        logger.info("%s: 保留中の %d 件を投稿せずに既読にする", source.label, len(current.pending))
-        for pending in list(current.pending):
-            _record(current, pending.url, None, now)
-        persist(None)
-
-    retry: list[str] = []
-    if current.pending and resolve == "deliver":
-        retry = [p.url for p in current.pending]
-        logger.info("%s: 保留中の %d 件を投稿し直す", source.label, len(retry))
-
     held = {p.url for p in current.pending}
-    seen = set(current.seen)
-    new_urls = retry + [u for u in urls if u not in seen and u not in held]
-    logger.info("%s: 未知の記事 %d 件（保留中 %d 件）", source.label, len(new_urls), len(held))
-    if not new_urls:
-        return True
+    if resolve != "none" and target_url is not None and target_url not in held:
+        raise TargetError(f"{source.label}: 解消を指定した記事が保留中でない: {target_url}")
 
-    if not retry and len(new_urls) > MAX_NEW_PER_RUN:
+    seen = set(current.seen)
+    new_urls = [u for u in urls if u not in seen and u not in held]
+    logger.info("%s: 未知の記事 %d 件（保留中 %d 件）", source.label, len(new_urls), len(held))
+
+    # 上限は未知の記事の数だけで判定する。保留を解消する実行でも、未知の記事はまとめて投稿しない
+    if len(new_urls) > MAX_NEW_PER_RUN:
         logger.warning(
             "%s: 未知の記事が %d 件（上限 %d）。URL の一斉変更の可能性があるため保留する",
             source.label,
@@ -181,11 +225,25 @@ def process_source(
         )
         current.pending.extend(PendingArticle(url=u, since=now, reason="bulk") for u in new_urls)
         persist(None)
+        new_urls = []
+
+    retry: list[str] = []
+    if resolve == "skip" and target_url is not None:
+        logger.info("%s: 保留を解消（投稿せずに既読にする）%s", source.label, target_url)
+        _record(current, target_url, None, now)
+        persist(None)
+    elif resolve == "deliver" and target_url is not None:
+        # 公開から日が経った記事は、新着と同じく投稿せずに既読にする
+        logger.info("%s: 保留を解消（投稿し直す）%s", source.label, target_url)
+        retry = [target_url]
+
+    targets = retry + new_urls
+    if not targets:
         return True
 
     ok = True
     articles: list[Article] = []
-    for url in new_urls:
+    for url in targets:
         try:
             articles.append(source.load(http, url))
         except Exception as e:
@@ -235,6 +293,21 @@ def process_source(
     return ok
 
 
+def log_pending(state: State, labels: dict[str, str]) -> None:
+    """保留中の記事を、resolve_target に指定するキーとともにログに出す。"""
+    for key, src in sorted(state.sources.items()):
+        if not src.pending:
+            continue
+        logger.warning(
+            "%s: 保留中 %d 件（resolve_pending と resolve_target で 1 件ずつ解消する）",
+            labels.get(key, key),
+            len(src.pending),
+        )
+        for pending in src.pending:
+            key_text = target_key(key, pending.url)
+            logger.warning("  resolve_target: %s（%s）", key_text, pending.reason)
+
+
 def alert_pending(
     state: State,
     labels: dict[str, str],
@@ -243,23 +316,16 @@ def alert_pending(
     persist: Persist,
 ) -> None:
     """まだ知らせていない保留を Discord に知らせる。失敗しても次回また試す。"""
+    log_pending(state, labels)
     unconfirmed: list[str] = []
-    bulk: dict[str, int] = {}
+    bulk: list[str] = []
     targets: list[PendingArticle] = []
     for key, src in sorted(state.sources.items()):
-        label = labels.get(key, key)
-        if src.pending:
-            logger.warning(
-                "%s: 保留中 %d 件（resolve_pending で解消する）", label, len(src.pending)
-            )
         for pending in src.pending:
             if pending.alerted:
                 continue
             targets.append(pending)
-            if pending.reason == "bulk":
-                bulk[label] = bulk.get(label, 0) + 1
-            else:
-                unconfirmed.append(pending.url)
+            (bulk if pending.reason == "bulk" else unconfirmed).append(target_key(key, pending.url))
     if not targets:
         return
     embed = discord_client.build_hold_alert(unconfirmed, bulk, workflow="articles")
@@ -287,6 +353,21 @@ def run() -> int:
     state = load_state(config.state_path)
     for key, src in state.sources.items():
         logger.info("state: %s 既読 %d 件、保留 %d 件", key, len(src.seen), len(src.pending))
+
+    sources = all_sources()
+    labels = {s.key: s.label for s in sources}
+    target: tuple[str, str] | None = None
+    if config.resolve_pending != "none":
+        # 対象が保留 1 件に一致しなければ、投稿も state の更新もせずに終える
+        try:
+            target = find_target(state, config.resolve_target)
+            if target[0] not in labels:
+                raise TargetError(f"配信元 {target[0]} は今は処理していないため解消できない")
+        except TargetError as e:
+            logger.error("%s", e)
+            log_pending(state, labels)
+            return 2
+        logger.info("保留を解消する（%s）: %s", config.resolve_pending, config.resolve_target)
 
     claude_client = None
 
@@ -318,7 +399,6 @@ def run() -> int:
 
     now = datetime.now(UTC)
     failed = False
-    sources = all_sources()
     with new_client() as http:
         try:
             for source in sources:
@@ -334,6 +414,7 @@ def run() -> int:
                         persist=persist,
                         now=now,
                         resolve=config.resolve_pending,
+                        target_url=target[1] if target and target[0] == source.key else None,
                     )
                 except Exception as e:
                     # 1 つの配信元の失敗で他の配信元を止めない
@@ -342,7 +423,7 @@ def run() -> int:
                 failed = failed or not ok
         finally:
             if not config.preview:
-                alert_pending(state, {s.key: s.label for s in sources}, post=post, persist=persist)
+                alert_pending(state, labels, post=post, persist=persist)
 
     return 1 if failed else 0
 

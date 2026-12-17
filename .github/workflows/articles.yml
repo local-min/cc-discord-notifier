@@ -20,13 +20,17 @@ on:
         type: string
         default: ""
       resolve_pending:
-        description: "保留中の通知の扱い。none: 保留のまま / deliver: 投稿する / skip: 投稿せずに処理済みにする"
+        description: "保留の扱い。none: 保留のまま / deliver: 投稿する / skip: 投稿せずに既読にする（resolve_target の 1 件だけに適用）"
         type: choice
         options:
           - none
           - deliver
           - skip
         default: none
+      resolve_target:
+        description: "deliver / skip で解消する保留 1 件。確認依頼やログに出る対象キー（配信元キー + 半角スペース + URL）。none のときは空"
+        type: string
+        default: ""
   pull_request:
     paths:
       - "anthropic-articles-notifier/**"
@@ -129,6 +133,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
           PREVIEW: ${{ inputs.preview && 'true' || 'false' }}
           RESOLVE_PENDING: ${{ inputs.resolve_pending || 'none' }}
+          RESOLVE_TARGET: ${{ inputs.resolve_target }}
           # 投稿の前後で state.json を commit・push する（二重投稿を防ぐため。README 参照）
           STATE_COMMIT_COMMAND: ${{ github.workspace }}/.github/scripts/commit-state.sh
         run: uv run python -m articles_notifier.main

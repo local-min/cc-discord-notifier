@@ -207,21 +207,31 @@ def _message_id(resp: httpx.Response) -> str | None:
 COLOR_HOLD = 0xF1C40F
 
 
-def build_hold_alert(held: list[str], *, workflow: str) -> dict:
-    """確認待ちの投稿があることを知らせる Embed を組み立てる。"""
+def build_hold_alert(held: list[tuple[int, str]], *, workflow: str) -> dict:
+    """確認待ちの投稿があることを知らせる Embed を組み立てる。
+
+    held は保留中のリリースの (release_id, タグ名)。release_id は resolve_target に指定する値。
+    """
     description = (
         "次の通知は、投稿されたか確認できなかった（または投稿し直しに失敗した）ため、"
         "二重投稿を避けて保留しています。\n"
         "このチャンネルに投稿があるか確かめ、GitHub Actions の "
-        f"`{workflow}` ワークフローを `resolve_pending` を指定して手動実行してください。\n"
+        f"`{workflow}` ワークフローを、`resolve_pending` と `resolve_target` を指定して"
+        "手動実行してください。`resolve_target` には下の release_id（タグ名ではなく数値）を"
+        " 1 件だけ指定します。1 回の実行で解消されるのは指定した 1 件だけです。\n"
         "・投稿がない: `deliver`（投稿する）\n"
         "・投稿がある: `skip`（投稿せずに処理済みにする）"
     )
+    items = [f"`{release_id}`（{tag_name}）" for release_id, tag_name in held]
     return {
         "title": "通知の確認が必要です",
         "description": description[:_DESC_MAX],
         "color": COLOR_HOLD,
         "fields": [
-            {"name": "保留中", "value": _format_bullets(held, max_items=10), "inline": False}
+            {
+                "name": "保留中（release_id とタグ）",
+                "value": _format_bullets(items, max_items=10),
+                "inline": False,
+            }
         ],
     }

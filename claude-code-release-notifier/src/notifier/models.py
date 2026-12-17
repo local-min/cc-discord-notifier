@@ -37,7 +37,7 @@ class PendingRelease(BaseModel):
 
     投稿の直前に記録して push し、投稿できたら外す。残っていれば、投稿の途中で落ちたか、
     Discord の応答から結果が分からなかったことを表す。二重投稿を避けるため自動では再送せず、
-    手動実行の resolve_pending で解消する。
+    手動実行の resolve_pending と resolve_target（release_id）で 1 件ずつ解消する。
     """
 
     release_id: int

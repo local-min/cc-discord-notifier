@@ -145,43 +145,59 @@ COLOR_HOLD = 0xF1C40F
 _ALERT_ITEMS_MAX = 10
 
 
+def _format_targets(keys: list[str]) -> str:
+    """resolve_target に指定するキーを、コピーしやすいようコード表記の箇条書きにする。
+
+    10 件と field.value の上限に収まる分だけ並べ、残りは件数だけ示す（全件はログに出す）。
+    """
+    lines: list[str] = []
+    for key in keys[:_ALERT_ITEMS_MAX]:
+        line = f"・`{key}`"
+        # 「…他 N 件」の行を足せる余裕を残す
+        if len("\n".join([*lines, line])) > _FIELD_VALUE_MAX - 64:
+            break
+        lines.append(line)
+    rest = len(keys) - len(lines)
+    if rest:
+        lines.append(f"…他 {rest} 件（すべての対象キーは Actions のログにある）")
+    return "\n".join(lines)
+
+
 def build_hold_alert(
     unconfirmed: list[str],
-    bulk: dict[str, int],
+    bulk: list[str],
     *,
     workflow: str,
 ) -> dict:
     """配信を保留している記事があることを知らせる Embed を組み立てる。
 
-    unconfirmed は投稿されたか確認できなかった記事の URL、bulk は未知の記事が多すぎて
-    保留した配信元の名前と件数。
+    unconfirmed は投稿されたか確認できなかった（または投稿し直しに失敗した）記事、bulk は
+    未知の記事が多すぎて保留した記事。どちらも resolve_target に指定するキーで渡す。
     """
     lines = [
         "次の記事の配信を、二重投稿や大量の誤通知を避けるため保留しています。",
-        f"確認のうえ、GitHub Actions の `{workflow}` ワークフローを `resolve_pending` を指定して"
-        "手動実行してください（保留中の記事すべてに適用されます）。",
+        f"確認のうえ、GitHub Actions の `{workflow}` ワークフローを、`resolve_pending` と"
+        " `resolve_target` を指定して手動実行してください。",
+        "`resolve_target` には下の対象キー（配信元キー + 半角スペース + URL）を 1 件だけ"
+        "指定します。1 回の実行で解消されるのは指定した 1 件だけです。",
         "・投稿する: `deliver`（公開から日が経った記事は、通常どおり投稿せずに既読にする）",
         "・投稿せずに既読にする: `skip`",
     ]
     fields: list[dict] = []
     if unconfirmed:
-        shown = unconfirmed[:_ALERT_ITEMS_MAX]
-        value = "\n".join(f"・{url}" for url in shown)
-        if len(unconfirmed) > len(shown):
-            value += f"\n…他 {len(unconfirmed) - len(shown)} 件"
         fields.append(
             {
-                "name": "投稿されたか確認できなかった記事（チャンネルに投稿があれば skip）",
-                "value": _truncate(value, _FIELD_VALUE_MAX),
+                "name": "投稿されたか確認できなかった、または投稿し直しに失敗した記事"
+                f" {len(unconfirmed)} 件（チャンネルに投稿があれば skip）",
+                "value": _format_targets(unconfirmed),
                 "inline": False,
             }
         )
     if bulk:
-        value = "\n".join(f"・{label}: {count} 件" for label, count in bulk.items())
         fields.append(
             {
-                "name": "一度に見つかった未知の記事（サイトの URL 変更なら skip）",
-                "value": _truncate(value, _FIELD_VALUE_MAX),
+                "name": f"一度に見つかった未知の記事 {len(bulk)} 件（サイトの URL 変更なら skip）",
+                "value": _format_targets(bulk),
                 "inline": False,
             }
         )

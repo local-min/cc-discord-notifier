@@ -34,6 +34,9 @@ class Config:
     preview: bool = False
     # none: 保留のまま / deliver: 投稿する / skip: 投稿せずに既読にする
     resolve_pending: str = "none"
+    # resolve_pending で解消する保留 1 件（配信元キー + 半角スペース + URL）。
+    # deliver / skip のときは必須、none のときは指定しない
+    resolve_target: str = ""
     # state.json を commit・push するコマンド。投稿の前後に呼ぶ。未設定なら保存だけする
     state_commit_command: str | None = None
 
@@ -66,6 +69,16 @@ class Config:
         if resolve_pending not in RESOLVE_CHOICES:
             choices = " / ".join(RESOLVE_CHOICES)
             raise ConfigError(f"RESOLVE_PENDING は {choices} のいずれかで指定してください")
+        resolve_target = os.environ.get("RESOLVE_TARGET", "").strip()
+        if resolve_pending != "none" and not resolve_target:
+            raise ConfigError(
+                "RESOLVE_PENDING が deliver / skip のときは、解消する保留を RESOLVE_TARGET に"
+                "「配信元キー URL」の形で指定してください"
+            )
+        if resolve_pending == "none" and resolve_target:
+            raise ConfigError(
+                "RESOLVE_TARGET を使うときは RESOLVE_PENDING に deliver か skip を指定してください"
+            )
 
         return cls(
             anthropic_api_key=anthropic_api_key,
@@ -75,5 +88,6 @@ class Config:
             dry_run=dry_run,
             preview=preview,
             resolve_pending=resolve_pending,
+            resolve_target=resolve_target,
             state_commit_command=os.environ.get("STATE_COMMIT_COMMAND", "").strip() or None,
         )

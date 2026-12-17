@@ -135,8 +135,10 @@ def test_post_embed_rejected_or_unreachable_is_delivery_error() -> None:
     assert len(urls) == 3
 
 
-def test_build_hold_alert_lists_items_and_how_to_resolve() -> None:
-    embed = build_hold_alert(["v1.0.1", "v1.0.2"], workflow="notify")
-    assert "`notify`" in embed["description"]
-    assert "`deliver`" in embed["description"] and "`skip`" in embed["description"]
-    assert embed["fields"][0]["value"] == "・v1.0.1\n・v1.0.2"
+def test_build_hold_alert_lists_release_ids_and_how_to_resolve() -> None:
+    embed = build_hold_alert([(101, "v1.0.1"), (102, "v1.0.2")], workflow="notify")
+    description = embed["description"]
+    assert "`notify`" in description
+    assert "`resolve_pending`" in description and "`resolve_target`" in description
+    assert "`deliver`" in description and "`skip`" in description
+    assert embed["fields"][0]["value"] == "・`101`（v1.0.1）\n・`102`（v1.0.2）"

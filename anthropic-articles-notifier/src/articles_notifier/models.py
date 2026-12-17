@@ -21,10 +21,12 @@ class Article(BaseModel):
 
 
 class PendingArticle(BaseModel):
-    """配信を保留している記事。自動では投稿し直さず、手動実行の resolve_pending で解消する。
+    """配信を保留している記事。自動では投稿し直さず、手動実行の resolve_pending と
+    resolve_target で 1 件ずつ解消する。
 
     reason:
-        unconfirmed: 投稿の直前に記録したまま残っている。投稿されたか分からない。
+        unconfirmed: 投稿の直前に記録したまま残っている。投稿されたか分からない
+            （または投稿し直しに失敗した）。
         bulk: 1 回で未知の記事が多すぎた（サイトの URL 変更などの可能性）。
     """
 
