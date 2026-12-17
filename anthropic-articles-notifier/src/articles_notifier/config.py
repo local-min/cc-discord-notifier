@@ -10,6 +10,10 @@ class ConfigError(RuntimeError):
     """設定不足などの構成エラー。"""
 
 
+# 保留中の記事の扱い
+RESOLVE_CHOICES = ("none", "deliver", "skip")
+
+
 def _flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in {"1", "true", "yes"}
 
@@ -28,6 +32,10 @@ class Config:
     # 既読かどうかに関係なく各配信元の一覧の先頭 1 件（claude.dev は最新記事、Research は
     # 最近更新された記事）を処理し、state は更新しない（動作確認用）。
     preview: bool = False
+    # none: 保留のまま / deliver: 投稿する / skip: 投稿せずに既読にする
+    resolve_pending: str = "none"
+    # state.json を commit・push するコマンド。投稿の前後に呼ぶ。未設定なら保存だけする
+    state_commit_command: str | None = None
 
     @classmethod
     def from_env(cls) -> Config:
@@ -54,6 +62,11 @@ class Config:
         except ValueError as e:
             raise ConfigError("MAX_AGE_DAYS は整数で指定してください") from e
 
+        resolve_pending = os.environ.get("RESOLVE_PENDING", "").strip().lower() or "none"
+        if resolve_pending not in RESOLVE_CHOICES:
+            choices = " / ".join(RESOLVE_CHOICES)
+            raise ConfigError(f"RESOLVE_PENDING は {choices} のいずれかで指定してください")
+
         return cls(
             anthropic_api_key=anthropic_api_key,
             discord_webhook_url=discord_webhook_url,
@@ -61,4 +74,6 @@ class Config:
             max_age_days=max_age_days,
             dry_run=dry_run,
             preview=preview,
+            resolve_pending=resolve_pending,
+            state_commit_command=os.environ.get("STATE_COMMIT_COMMAND", "").strip() or None,
         )

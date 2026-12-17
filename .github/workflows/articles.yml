@@ -19,6 +19,14 @@ on:
         description: "外部スケジューラの予定時刻（ISO 8601, UTC）。遅延の記録用で、処理内容は変わらない"
         type: string
         default: ""
+      resolve_pending:
+        description: "保留中の通知の扱い。none: 保留のまま / deliver: 投稿する / skip: 投稿せずに処理済みにする"
+        type: choice
+        options:
+          - none
+          - deliver
+          - skip
+        default: none
   pull_request:
     paths:
       - "anthropic-articles-notifier/**"
@@ -120,29 +128,12 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
           PREVIEW: ${{ inputs.preview && 'true' || 'false' }}
+          RESOLVE_PENDING: ${{ inputs.resolve_pending || 'none' }}
+          # 投稿の前後で state.json を commit・push する（二重投稿を防ぐため。README 参照）
+          STATE_COMMIT_COMMAND: ${{ github.workspace }}/.github/scripts/commit-state.sh
         run: uv run python -m articles_notifier.main
 
-      # 一部の記事で失敗しても、投稿済みの記事の既読情報は保存する（二重投稿を防ぐ）
+      # 投稿ごとの保存は notifier が行う。途中で失敗しても、残りの変更（既読の登録など）を保存する
       - name: Commit state changes
         if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          if [ -z "$(git status --porcelain -- state.json)" ]; then
-            echo "state.json に変更なし"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state.json
-          git commit -m "chore(articles-state): update seen articles"
-          # notify ワークフローも同じリポジトリへ push するため、先を越されたら取り込み直して再試行
-          for attempt in 1 2 3; do
-            git pull --rebase --quiet
-            if git push --quiet; then
-              exit 0
-            fi
-            echo "push に失敗 (attempt ${attempt})。取り込み直して再試行"
-            sleep $((attempt * 5))
-          done
-          echo "push に 3 回失敗した"
-          exit 1
+        run: '"$GITHUB_WORKSPACE/.github/scripts/commit-state.sh" state.json "chore(articles-state): update seen articles"'

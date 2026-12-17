@@ -10,6 +10,10 @@ class ConfigError(RuntimeError):
     """設定不足などの構成エラー。"""
 
 
+# 保留中（投稿されたか確認できていない）のリリースの扱い
+RESOLVE_CHOICES = ("none", "deliver", "skip")
+
+
 @dataclass(frozen=True)
 class Config:
     """ワークフロー実行に必要な設定値。"""
@@ -22,6 +26,10 @@ class Config:
     dry_run: bool = False
     # 既読に関係なく最新リリースを 1 件処理し、state は更新しない（動作確認用）
     preview: bool = False
+    # none: 保留のまま / deliver: 投稿する / skip: 投稿せずに処理済みにする
+    resolve_pending: str = "none"
+    # state.json を commit・push するコマンド。投稿の前後に呼ぶ。未設定なら保存だけする
+    state_commit_command: str | None = None
 
     @classmethod
     def from_env(cls) -> Config:
@@ -42,6 +50,11 @@ class Config:
                 "必須環境変数が未設定です: " + ", ".join(missing)
             )
 
+        resolve_pending = os.environ.get("RESOLVE_PENDING", "").strip().lower() or "none"
+        if resolve_pending not in RESOLVE_CHOICES:
+            choices = " / ".join(RESOLVE_CHOICES)
+            raise ConfigError(f"RESOLVE_PENDING は {choices} のいずれかで指定してください")
+
         return cls(
             github_pat=github_pat,
             anthropic_api_key=anthropic_api_key,
@@ -50,4 +63,6 @@ class Config:
             state_path=os.environ.get("STATE_PATH", "state.json"),
             dry_run=os.environ.get("DRY_RUN", "").lower() in {"1", "true", "yes"},
             preview=os.environ.get("PREVIEW", "").lower() in {"1", "true", "yes"},
+            resolve_pending=resolve_pending,
+            state_commit_command=os.environ.get("STATE_COMMIT_COMMAND", "").strip() or None,
         )

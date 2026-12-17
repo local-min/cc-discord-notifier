@@ -130,55 +130,98 @@ def _embed_total_length(embed: dict) -> int:
     return total
 
 
+class DeliveryError(RuntimeError):
+    """Discord が投稿を受け付けなかった。投稿されていないので、あとで送り直してよい。"""
+
+
+class DeliveryUnknown(RuntimeError):
+    """投稿されたかどうか分からない。送り直すと二重投稿になり得る。"""
+
+
+# 接続を確立する前の失敗。リクエストは Discord に届いていないので再試行してよい
+_NOT_SENT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+
 def post_embed(
     webhook_url: str,
     embed: dict,
     *,
     client: httpx.Client | None = None,
-) -> None:
-    """Webhook へ Embed を POST する。失敗時は指数バックオフで最大 3 回リトライ。"""
+) -> str | None:
+    """Webhook へ Embed を投稿し、作成されたメッセージの ID を返す。
+
+    `wait=true` を付け、Discord がメッセージを保存してから応答させる（付けないと、
+    保存に失敗してもエラーにならない）。再試行するのは、リクエストが届いていないと
+    分かっている場合（接続前の失敗と 429）だけ。応答待ちのタイムアウトや 5xx は
+    投稿された可能性があるため、再試行せず DeliveryUnknown を送出する。
+
+    Raises:
+        DeliveryError: 投稿されていない（4xx、または再試行しても接続できない）。
+        DeliveryUnknown: 投稿されたかどうか分からない。
+    """
+    # Webhook URL の既存のクエリ（thread_id など）を残したまま wait=true を足す
+    url = httpx.URL(webhook_url).copy_set_param("wait", "true")
     payload = {"embeds": [embed]}
 
     owns = client is None
     if owns:
         client = httpx.Client(timeout=30.0)
     try:
-        last_exc: Exception | None = None
         for attempt in range(1, _MAX_RETRIES + 1):
+            # 例外やレスポンスは URL を含み得るため、ログやエラーには例外クラス名と
+            # 状態コードだけを出す。webhook URL はパス部にトークンを保持しており、
+            # public リポジトリの Actions ログへ流出すれば投稿権限が奪取されるため。
             try:
-                resp = client.post(webhook_url, json=payload)
+                resp = client.post(url, json=payload)
+            except _NOT_SENT_ERRORS as e:
+                logger.warning("Discord に接続できない (attempt %d): %s", attempt, type(e).__name__)
+                if attempt < _MAX_RETRIES:
+                    time.sleep(_BACKOFF_BASE**attempt)
+                continue
             except httpx.HTTPError as e:
-                last_exc = e
-                # 例外オブジェクトは URL を含み得るため例外クラス名のみログ出力する。
-                # webhook URL はパス部にトークンを保持しており、public リポジトリの
-                # Actions ログへ流出すれば投稿権限が奪取されるため。
-                logger.warning(
-                    "Discord Webhook 失敗 (attempt %d): %s", attempt, type(e).__name__
-                )
-            else:
-                if resp.status_code == 429:
-                    retry_after = float(resp.headers.get("Retry-After", "1") or 1)
-                    logger.warning(
-                        "Discord 429: Retry-After=%s sec で再試行", retry_after
-                    )
-                    time.sleep(min(retry_after, 30.0))
-                    continue
-                if 200 <= resp.status_code < 300:
-                    return
-                if resp.status_code >= 500:
-                    logger.warning(
-                        "Discord が %d を返した (attempt %d)",
-                        resp.status_code,
-                        attempt,
-                    )
-                    last_exc = httpx.HTTPStatusError(
-                        f"{resp.status_code}", request=resp.request, response=resp
-                    )
-                else:
-                    resp.raise_for_status()
-            if attempt < _MAX_RETRIES:
-                time.sleep(_BACKOFF_BASE ** attempt)
-        raise RuntimeError("Discord Webhook 投稿が失敗した") from last_exc
+                raise DeliveryUnknown(f"Discord の応答を確認できない: {type(e).__name__}") from None
+            if resp.status_code == 429:
+                retry_after = float(resp.headers.get("Retry-After", "1") or 1)
+                logger.warning("Discord 429: Retry-After=%s sec で再試行", retry_after)
+                time.sleep(min(retry_after, 30.0))
+                continue
+            if 200 <= resp.status_code < 300:
+                return _message_id(resp)
+            if resp.status_code >= 500:
+                raise DeliveryUnknown(f"Discord が {resp.status_code} を返した")
+            raise DeliveryError(f"Discord Webhook が {resp.status_code} を返した")
+        raise DeliveryError("Discord Webhook へ再試行しても送れなかった")
     finally:
         if owns:
             client.close()
+
+
+def _message_id(resp: httpx.Response) -> str | None:
+    try:
+        message_id = resp.json().get("id")
+    except ValueError:
+        return None
+    return str(message_id) if message_id else None
+
+
+COLOR_HOLD = 0xF1C40F
+
+
+def build_hold_alert(held: list[str], *, workflow: str) -> dict:
+    """確認待ちの投稿があることを知らせる Embed を組み立てる。"""
+    description = (
+        "次の通知は、投稿されたか確認できなかった（または投稿し直しに失敗した）ため、"
+        "二重投稿を避けて保留しています。\n"
+        "このチャンネルに投稿があるか確かめ、GitHub Actions の "
+        f"`{workflow}` ワークフローを `resolve_pending` を指定して手動実行してください。\n"
+        "・投稿がない: `deliver`（投稿する）\n"
+        "・投稿がある: `skip`（投稿せずに処理済みにする）"
+    )
+    return {
+        "title": "通知の確認が必要です",
+        "description": description[:_DESC_MAX],
+        "color": COLOR_HOLD,
+        "fields": [
+            {"name": "保留中", "value": _format_bullets(held, max_items=10), "inline": False}
+        ],
+    }

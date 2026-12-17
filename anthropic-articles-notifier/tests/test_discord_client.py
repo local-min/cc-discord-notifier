@@ -8,7 +8,13 @@ import httpx
 import pytest
 
 from articles_notifier import discord_client
-from articles_notifier.discord_client import build_embed, post_embed
+from articles_notifier.discord_client import (
+    DeliveryError,
+    DeliveryUnknown,
+    build_embed,
+    build_hold_alert,
+    post_embed,
+)
 from articles_notifier.models import Article, ArticleTranslation
 
 WEBHOOK = "https://discord.com/api/webhooks/123/secret-token"
@@ -71,26 +77,64 @@ def test_build_embed_truncates_long_title() -> None:
     assert embed["title"].endswith("…")
 
 
-def _client(statuses: list[int]) -> tuple[httpx.Client, list[int]]:
-    seen: list[int] = []
+def _client(outcomes: list) -> tuple[httpx.Client, list[str]]:
+    """outcomes の要素を順に返す（int は状態コード、例外はそのまま送出）。"""
+    urls: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        status = statuses[len(seen)]
-        seen.append(status)
-        return httpx.Response(status, headers={"Retry-After": "0"})
+        urls.append(str(request.url))
+        outcome = outcomes[len(urls) - 1]
+        if isinstance(outcome, Exception):
+            raise outcome
+        body = {"id": "m-1"} if 200 <= outcome < 300 else {"message": "x"}
+        return httpx.Response(outcome, json=body, headers={"Retry-After": "0"})
 
-    return httpx.Client(transport=httpx.MockTransport(handler)), seen
+    return httpx.Client(transport=httpx.MockTransport(handler)), urls
 
 
-def test_post_embed_retries_5xx(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture(autouse=True)
+def _no_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(discord_client.time, "sleep", lambda _: None)
-    client, seen = _client([500, 204])
-    post_embed(WEBHOOK, {"title": "x"}, client=client)
-    assert seen == [500, 204]
 
 
-def test_post_embed_4xx_error_does_not_leak_webhook_url() -> None:
+def test_post_embed_waits_and_returns_message_id() -> None:
+    client, urls = _client([200])
+    assert post_embed(WEBHOOK + "?thread_id=9", {"title": "x"}, client=client) == "m-1"
+    # 既存のクエリ（thread_id）を残したまま wait=true を付ける
+    assert urls == [WEBHOOK + "?thread_id=9&wait=true"]
+
+
+@pytest.mark.parametrize("first", [429, httpx.ConnectError("refused")])
+def test_post_embed_retries_only_when_not_sent(first) -> None:
+    client, urls = _client([first, 200])
+    assert post_embed(WEBHOOK, {"title": "x"}, client=client) == "m-1"
+    assert len(urls) == 2
+
+
+@pytest.mark.parametrize("outcome", [500, 503, httpx.ReadTimeout("slow")])
+def test_post_embed_does_not_retry_when_outcome_is_unknown(outcome) -> None:
+    client, urls = _client([outcome, 200])
+    with pytest.raises(DeliveryUnknown) as exc_info:
+        post_embed(WEBHOOK, {"title": "x"}, client=client)
+    assert len(urls) == 1  # 送り直すと二重投稿になり得る
+    assert "secret-token" not in str(exc_info.value)
+
+
+def test_post_embed_rejected_or_unreachable_is_delivery_error() -> None:
     client, _ = _client([404])
-    with pytest.raises(RuntimeError) as exc_info:
+    with pytest.raises(DeliveryError) as exc_info:
         post_embed(WEBHOOK, {"title": "x"}, client=client)
     assert "secret-token" not in str(exc_info.value)
+
+    refused = httpx.ConnectError("refused")
+    client, urls = _client([refused, refused, refused])
+    with pytest.raises(DeliveryError):
+        post_embed(WEBHOOK, {"title": "x"}, client=client)
+    assert len(urls) == 3
+
+
+def test_build_hold_alert_explains_how_to_resolve() -> None:
+    embed = build_hold_alert(["https://x/a"], {"Research": 25}, workflow="articles")
+    assert "`articles`" in embed["description"]
+    assert "`deliver`" in embed["description"] and "`skip`" in embed["description"]
+    assert [f["value"] for f in embed["fields"]] == ["・https://x/a", "・Research: 25 件"]

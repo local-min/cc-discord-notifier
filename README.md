@@ -29,6 +29,8 @@ cc-discord-notifier/
 │   ├── notify.yml                  # claude-code-release-notifier を実行（Worker から起動・毎時 cron は予備）
 │   ├── articles.yml                # anthropic-articles-notifier を実行（同上。PR ではテスト）
 │   └── keepalive.yml               # 60 日非アクティブ停止の回避
+├── .github/scripts/
+│   └── commit-state.sh             # notify / articles の state.json を commit・push する
 │
 ├── claude-code-release-notifier/   # サブプロジェクト1: リリース配信（Python / GitHub Actions）
 │   ├── README.md
