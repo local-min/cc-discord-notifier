@@ -15,7 +15,7 @@ Claude 関連の通知を Discord チャンネルへ日本語で配信するた�
 各サブプロジェクトは独立しており、相互に依存しない。
 
 **scheduler-worker**（Cloudflare Workers）は、上の 2 つのポーリング型ワークフローを 15 分ごとに `workflow_dispatch` で起動する。
-GitHub Actions の `schedule` は 1 日に数回しか発火しないことが多いため（#6）。各ワークフローの `schedule` は Worker が止まったときの予備として残している。
+GitHub Actions の `schedule` は 1 日に数回しか発火しないことが多いため（[Issue #6](https://github.com/local-min/cc-discord-notifier/issues/6)）。各ワークフローの `schedule` は Worker が止まったときの予備として残している。
 詳細は [README](scheduler-worker/README.md) を参照。
 anthropic-articles-notifier は 2 サイトを 1 つにまとめている。違うのは新着の取り方（RSS か sitemap か）だけで、
 差分検出・日本語化・Discord 投稿・スケジュールは共通のため。配信元を足すときは取得部分を 1 つ追加する。
