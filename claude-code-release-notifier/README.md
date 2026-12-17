@@ -26,6 +26,7 @@ Actions タブの `notify` ワークフローから `workflow_dispatch` で実�
 | --- | --- |
 | `dry_run` | Discord に投稿せず、`state.json` も保存しない（ログに Embed を出す） |
 | `preview` | 既読に関係なく最新リリースを 1 件処理する。`state.json` は更新しない。`dry_run` と組み合わせると翻訳結果の確認だけができ、外すと実際に投稿して見た目を確認できる |
+| `scheduled_at` | [scheduler-worker](../scheduler-worker/README.md) が渡す予定時刻。ログに遅延を出すだけで、処理は変わらない。手動実行では空のままでよい |
 
 ## ローカルセットアップ
 
