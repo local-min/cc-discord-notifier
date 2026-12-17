@@ -133,8 +133,27 @@ def test_post_embed_rejected_or_unreachable_is_delivery_error() -> None:
     assert len(urls) == 3
 
 
-def test_build_hold_alert_explains_how_to_resolve() -> None:
-    embed = build_hold_alert(["https://x/a"], {"Research": 25}, workflow="articles")
-    assert "`articles`" in embed["description"]
-    assert "`deliver`" in embed["description"] and "`skip`" in embed["description"]
-    assert [f["value"] for f in embed["fields"]] == ["・https://x/a", "・Research: 25 件"]
+def test_build_hold_alert_lists_targets_and_how_to_resolve() -> None:
+    embed = build_hold_alert(
+        ["claude_dev https://x/a"], ["research https://x/b"], workflow="articles"
+    )
+    description = embed["description"]
+    assert "`articles`" in description
+    assert "`resolve_pending`" in description and "`resolve_target`" in description
+    assert "`deliver`" in description and "`skip`" in description
+    assert [f["value"] for f in embed["fields"]] == [
+        "・`claude_dev https://x/a`",
+        "・`research https://x/b`",
+    ]
+
+
+def test_build_hold_alert_shortens_long_lists() -> None:
+    keys = [f"research https://www.anthropic.com/research/{'x' * 80}-{i}" for i in range(25)]
+    embed = build_hold_alert([], keys, workflow="articles")
+    (field,) = embed["fields"]
+    assert "25 件" in field["name"]
+    value = field["value"]
+    assert len(value) <= 1024
+    shown = value.count("・`")
+    assert 0 < shown <= 10
+    assert value.endswith(f"…他 {25 - shown} 件（すべての対象キーは Actions のログにある）")

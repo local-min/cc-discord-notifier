@@ -52,6 +52,10 @@ def _headers(token: str) -> dict[str, str]:
     }
 
 
+class ReleaseNotFound(RuntimeError):
+    """指定した ID のリリースがない（削除された）。"""
+
+
 def fetch_release(
     repo: str,
     token: str,
@@ -59,16 +63,25 @@ def fetch_release(
     *,
     client: httpx.Client | None = None,
 ) -> GitHubRelease:
-    """リリースを 1 件、ID で取得する（保留中のリリースを投稿し直すときに使う）。"""
+    """リリースを 1 件、ID で取得する（保留中のリリースを解消するときに使う）。
+
+    Raises:
+        ReleaseNotFound: リリースがない（404）。ほかの失敗は一時的なものとして別の例外になる。
+    """
     owns_client = client is None
     if owns_client:
         client = httpx.Client(headers=_headers(token), timeout=30.0)
     else:
         client.headers.update(_headers(token))
     try:
-        resp = _request_with_retry(
-            client, f"https://api.github.com/repos/{repo}/releases/{release_id}", {}
-        )
+        try:
+            resp = _request_with_retry(
+                client, f"https://api.github.com/repos/{repo}/releases/{release_id}", {}
+            )
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                raise ReleaseNotFound(f"release_id={release_id} のリリースがない") from None
+            raise
         return GitHubRelease.model_validate(resp.json())
     finally:
         if owns_client:
