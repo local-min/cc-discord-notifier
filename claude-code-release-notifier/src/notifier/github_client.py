@@ -43,6 +43,38 @@ def _request_with_retry(client: httpx.Client, url: str, params: dict) -> httpx.R
     raise RuntimeError("GitHub API への問い合わせが失敗した") from last_exc
 
 
+def _headers(token: str) -> dict[str, str]:
+    return {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Authorization": f"Bearer {token}",
+        "User-Agent": "cc-discord-notifier",
+    }
+
+
+def fetch_release(
+    repo: str,
+    token: str,
+    release_id: int,
+    *,
+    client: httpx.Client | None = None,
+) -> GitHubRelease:
+    """リリースを 1 件、ID で取得する（保留中のリリースを投稿し直すときに使う）。"""
+    owns_client = client is None
+    if owns_client:
+        client = httpx.Client(headers=_headers(token), timeout=30.0)
+    else:
+        client.headers.update(_headers(token))
+    try:
+        resp = _request_with_retry(
+            client, f"https://api.github.com/repos/{repo}/releases/{release_id}", {}
+        )
+        return GitHubRelease.model_validate(resp.json())
+    finally:
+        if owns_client:
+            client.close()
+
+
 def fetch_releases(
     repo: str,
     token: str,
@@ -56,12 +88,7 @@ def fetch_releases(
     ページネーションは since_id が見つかるか HARD_PAGE_LIMIT に到達するまで行う。
     """
     base_url = f"https://api.github.com/repos/{repo}/releases"
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "Authorization": f"Bearer {token}",
-        "User-Agent": "cc-discord-notifier",
-    }
+    headers = _headers(token)
 
     owns_client = client is None
     if owns_client:

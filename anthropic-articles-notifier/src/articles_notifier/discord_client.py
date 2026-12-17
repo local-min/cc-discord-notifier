@@ -67,47 +67,127 @@ def build_embed(
     return embed
 
 
+class DeliveryError(RuntimeError):
+    """Discord が投稿を受け付けなかった。投稿されていないので、あとで送り直してよい。"""
+
+
+class DeliveryUnknown(RuntimeError):
+    """投稿されたかどうか分からない。送り直すと二重投稿になり得る。"""
+
+
+# 接続を確立する前の失敗。リクエストは Discord に届いていないので再試行してよい
+_NOT_SENT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+
 def post_embed(
     webhook_url: str,
     embed: dict,
     *,
     client: httpx.Client | None = None,
-) -> None:
-    """Webhook へ Embed を POST する。失敗時は指数バックオフで最大 3 回リトライ。"""
+) -> str | None:
+    """Webhook へ Embed を投稿し、作成されたメッセージの ID を返す。
+
+    `wait=true` を付け、Discord がメッセージを保存してから応答させる（付けないと、
+    保存に失敗してもエラーにならない）。再試行するのは、リクエストが届いていないと
+    分かっている場合（接続前の失敗と 429）だけ。応答待ちのタイムアウトや 5xx は
+    投稿された可能性があるため、再試行せず DeliveryUnknown を送出する。
+
+    Raises:
+        DeliveryError: 投稿されていない（4xx、または再試行しても接続できない）。
+        DeliveryUnknown: 投稿されたかどうか分からない。
+    """
+    # Webhook URL の既存のクエリ（thread_id など）を残したまま wait=true を足す
+    url = httpx.URL(webhook_url).copy_set_param("wait", "true")
     payload = {"embeds": [embed]}
 
     owns = client is None
     if owns:
         client = httpx.Client(timeout=30.0)
     try:
-        last_exc: Exception | None = None
         for attempt in range(1, _MAX_RETRIES + 1):
+            # 例外やレスポンスは URL を含み得るため、ログやエラーには例外クラス名と状態コードだけ
+            # を出す。Webhook URL はパスにトークンを含み、Public リポジトリの Actions ログに出ると
+            # 投稿権限を奪われるため。
             try:
-                resp = client.post(webhook_url, json=payload)
+                resp = client.post(url, json=payload)
+            except _NOT_SENT_ERRORS as e:
+                logger.warning("Discord に接続できない (attempt %d): %s", attempt, type(e).__name__)
+                if attempt < _MAX_RETRIES:
+                    time.sleep(_BACKOFF_BASE**attempt)
+                continue
             except httpx.HTTPError as e:
-                last_exc = e
-                # 例外は URL を含み得るためクラス名だけ出す。Webhook URL はパスにトークンを含み、
-                # Public リポジトリの Actions ログに出ると投稿権限を奪われるため。
-                logger.warning("Discord Webhook 失敗 (attempt %d): %s", attempt, type(e).__name__)
-            else:
-                if resp.status_code == 429:
-                    retry_after = float(resp.headers.get("Retry-After", "1") or 1)
-                    logger.warning("Discord 429: Retry-After=%s sec で再試行", retry_after)
-                    time.sleep(min(retry_after, 30.0))
-                    continue
-                if 200 <= resp.status_code < 300:
-                    return
-                if resp.status_code >= 500:
-                    logger.warning("Discord が %d を返した (attempt %d)", resp.status_code, attempt)
-                    last_exc = httpx.HTTPStatusError(
-                        f"{resp.status_code}", request=resp.request, response=resp
-                    )
-                else:
-                    # raise_for_status() の例外メッセージは URL を含むため使わない
-                    raise RuntimeError(f"Discord Webhook が {resp.status_code} を返した")
-            if attempt < _MAX_RETRIES:
-                time.sleep(_BACKOFF_BASE**attempt)
-        raise RuntimeError("Discord Webhook 投稿が失敗した") from last_exc
+                raise DeliveryUnknown(f"Discord の応答を確認できない: {type(e).__name__}") from None
+            if resp.status_code == 429:
+                retry_after = float(resp.headers.get("Retry-After", "1") or 1)
+                logger.warning("Discord 429: Retry-After=%s sec で再試行", retry_after)
+                time.sleep(min(retry_after, 30.0))
+                continue
+            if 200 <= resp.status_code < 300:
+                return _message_id(resp)
+            if resp.status_code >= 500:
+                raise DeliveryUnknown(f"Discord が {resp.status_code} を返した")
+            raise DeliveryError(f"Discord Webhook が {resp.status_code} を返した")
+        raise DeliveryError("Discord Webhook へ再試行しても送れなかった")
     finally:
         if owns:
             client.close()
+
+
+def _message_id(resp: httpx.Response) -> str | None:
+    try:
+        message_id = resp.json().get("id")
+    except ValueError:
+        return None
+    return str(message_id) if message_id else None
+
+
+COLOR_HOLD = 0xF1C40F
+_ALERT_ITEMS_MAX = 10
+
+
+def build_hold_alert(
+    unconfirmed: list[str],
+    bulk: dict[str, int],
+    *,
+    workflow: str,
+) -> dict:
+    """配信を保留している記事があることを知らせる Embed を組み立てる。
+
+    unconfirmed は投稿されたか確認できなかった記事の URL、bulk は未知の記事が多すぎて
+    保留した配信元の名前と件数。
+    """
+    lines = [
+        "次の記事の配信を、二重投稿や大量の誤通知を避けるため保留しています。",
+        f"確認のうえ、GitHub Actions の `{workflow}` ワークフローを `resolve_pending` を指定して"
+        "手動実行してください（保留中の記事すべてに適用されます）。",
+        "・投稿する: `deliver`（公開から日が経った記事は、通常どおり投稿せずに既読にする）",
+        "・投稿せずに既読にする: `skip`",
+    ]
+    fields: list[dict] = []
+    if unconfirmed:
+        shown = unconfirmed[:_ALERT_ITEMS_MAX]
+        value = "\n".join(f"・{url}" for url in shown)
+        if len(unconfirmed) > len(shown):
+            value += f"\n…他 {len(unconfirmed) - len(shown)} 件"
+        fields.append(
+            {
+                "name": "投稿されたか確認できなかった記事（チャンネルに投稿があれば skip）",
+                "value": _truncate(value, _FIELD_VALUE_MAX),
+                "inline": False,
+            }
+        )
+    if bulk:
+        value = "\n".join(f"・{label}: {count} 件" for label, count in bulk.items())
+        fields.append(
+            {
+                "name": "一度に見つかった未知の記事（サイトの URL 変更なら skip）",
+                "value": _truncate(value, _FIELD_VALUE_MAX),
+                "inline": False,
+            }
+        )
+    return {
+        "title": "記事通知の確認が必要です",
+        "description": _truncate("\n".join(lines), _DESC_MAX),
+        "color": COLOR_HOLD,
+        "fields": fields,
+    }

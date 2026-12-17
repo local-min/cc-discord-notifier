@@ -32,12 +32,40 @@ class ParsedRelease(BaseModel):
         return sum(self.other_counts.values())
 
 
+class PendingRelease(BaseModel):
+    """投稿したかどうか確認できていないリリース。
+
+    投稿の直前に記録して push し、投稿できたら外す。残っていれば、投稿の途中で落ちたか、
+    Discord の応答から結果が分からなかったことを表す。二重投稿を避けるため自動では再送せず、
+    手動実行の resolve_pending で解消する。
+    """
+
+    release_id: int
+    tag_name: str
+    since: datetime
+    # 確認依頼を Discord に投稿済みか（1 件につき 1 回だけ投稿する）
+    alerted: bool = False
+
+
+class Delivery(BaseModel):
+    """投稿済みのリリースと Discord のメッセージ ID。"""
+
+    release_id: int
+    tag_name: str
+    # resolve_pending=skip で処理済みにしたときは None
+    message_id: str | None = None
+    delivered_at: datetime
+
+
 class State(BaseModel):
     """state.json の構造。"""
 
     last_release_id: int | None = None
     last_tag_name: str | None = None
     last_published_at: datetime | None = None
+    pending: list[PendingRelease] = Field(default_factory=list)
+    # 直近の投稿（古い順。main.MAX_DELIVERIES_KEPT 件まで残す）
+    deliveries: list[Delivery] = Field(default_factory=list)
 
 
 class TranslationResponse(BaseModel):
