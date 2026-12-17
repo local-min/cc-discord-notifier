@@ -24,7 +24,7 @@ Actions タブの `notify` ワークフローから `workflow_dispatch` で実�
 
 | 入力 | 内容 |
 | --- | --- |
-| `dry_run` | Discord に投稿しない（ログに Embed を出す） |
+| `dry_run` | Discord に投稿せず、`state.json` も保存しない（ログに Embed を出す） |
 | `preview` | 既読に関係なく最新リリースを 1 件処理する。`state.json` は更新しない。`dry_run` と組み合わせると翻訳結果の確認だけができ、外すと実際に投稿して見た目を確認できる |
 
 ## ローカルセットアップ

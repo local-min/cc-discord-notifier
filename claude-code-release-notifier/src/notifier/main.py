@@ -133,6 +133,11 @@ def _preview_latest(config: Config) -> int:
 
 
 def _commit_state(config: Config, release: GitHubRelease) -> None:
+    # dry run で state を進めると、ワークフローがそれを commit し、投稿していないリリースが
+    # 既読になって二度と通知されない。投稿しないときは state も書かない。
+    if config.dry_run:
+        logger.info("DRY_RUN: state の保存をスキップ (tag=%s)", release.tag_name)
+        return
     new_state = State(
         last_release_id=release.id,
         last_tag_name=release.tag_name,

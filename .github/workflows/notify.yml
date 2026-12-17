@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Discord 投稿をスキップして動作確認だけ行う"
+        description: "Discord に投稿せず、state.json も保存しない"
         required: false
         default: "false"
       preview:
