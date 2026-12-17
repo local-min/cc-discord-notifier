@@ -52,6 +52,7 @@ Actions タブの `articles` ワークフローから `workflow_dispatch` で実
 | --- | --- |
 | `dry_run` | Discord に投稿せず、`state.json` も保存しない。ログに Embed を出す |
 | `preview` | 既読かどうかに関係なく、各配信元の先頭 1 件（claude.dev は最新記事、Research は最近更新された記事）を処理する。`state.json` は更新しない。`dry_run` と組み合わせると翻訳結果の確認だけができ、外すと実際に投稿して見た目を確認できる |
+| `scheduled_at` | [scheduler-worker](../scheduler-worker/README.md) が渡す予定時刻。ログに遅延を出すだけで、処理は変わらない。手動実行では空のままでよい |
 
 PR では `pytest` と、`dry_run` + `preview` での実行が自動で走る。配信元サイトの構成変更や Claude API の応答形式の変化に、マージ前に気づくため。
 
