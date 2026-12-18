@@ -1,3 +1,5 @@
+// 移行済み: 設定の正は cloudflare.config.ts（Cloudflare CLI `cf` が読む。cf はこのファイルを無視する）。
+// 初回の `npx cf deploy` で本番デプロイを確かめたら、このファイルは削除する。
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "cc-discord-notifier-scheduler",

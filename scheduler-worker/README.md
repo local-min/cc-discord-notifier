@@ -46,7 +46,7 @@ Worker が止まっても、通知は `schedule` だけで動いていた頃の�
 - **公開リポジトリ**: 標準ランナーは無料なので、起動の回数が増えても費用はかからない。
 - **プライベートリポジトリ**: 起動のたびに `ubuntu-slim`（Linux 1-core、US$0.002/分）のジョブが 1 つ動き、ジョブごとに 1 分へ切り上げて課金される。
   2 つのワークフローを 15 分ごとに起動すると月約 5,760 分・約 US$11.5 になり、GitHub Free に含まれる月 US$12 分をほぼ使い切る。
-  `wrangler.jsonc` の `crons` で間隔を延ばす（`*/30 * * * *` でおよそ半分）か、`WORKFLOWS` で起動するワークフローを絞る。
+  `cloudflare.config.ts` の `triggers.scheduled` の `schedule` で間隔を延ばす（`*/30 * * * *` でおよそ半分）か、`WORKFLOWS` で起動するワークフローを絞る。
 
 翻訳（Claude API）は新着があるときだけ呼ぶので、起動の頻度を上げても費用は変わらない。
 
@@ -54,8 +54,8 @@ Worker が止まっても、通知は `schedule` だけで動いていた頃の�
 
 ```
 scheduler-worker/
-├── package.json        # wrangler と npm スクリプト（test / dev / deploy）
-├── wrangler.jsonc      # Worker 設定（Cron Trigger・vars）
+├── package.json          # cf・wrangler と npm スクリプト（test / dev / build / deploy）
+├── cloudflare.config.ts  # Worker 設定（Cron Trigger・vars・シークレットの宣言）。Cloudflare CLI（cf）が読む
 ├── src/
 │   ├── index.js        # scheduled ハンドラ（起動とログ）
 │   └── github.js       # GitHub App の JWT・インストールトークン・workflow_dispatch
@@ -72,7 +72,7 @@ scheduler-worker/
 | `GITHUB_APP_ID` | シークレット | （必須） | GitHub App の App ID（数字）。Client ID でもよい |
 | `GITHUB_APP_PRIVATE_KEY` | シークレット | （必須） | GitHub App の秘密鍵（PEM）。GitHub が配布する PKCS#1 のままでよい |
 
-vars と起動間隔（`triggers.crons`）、Worker 名（`name`）は `wrangler.jsonc` で変える。
+vars（`env`）と起動間隔（`triggers.scheduled`）、Worker 名（`name`）は `cloudflare.config.ts` で変える。
 
 ## テスト
 
@@ -109,15 +109,17 @@ GitHub の Settings → Developer settings → GitHub Apps → **New GitHub App*
 
 ### 2. 設定とデプロイ
 
-フォークした場合は、先に `wrangler.jsonc` の `TARGET_REPOSITORY` を自分のリポジトリに書き換える。
+フォークした場合は、先に `cloudflare.config.ts` の `TARGET_REPOSITORY` を自分のリポジトリに書き換える。
 
 ```bash
 cd scheduler-worker
 npm ci
-npx wrangler whoami                                                     # デプロイ先のアカウントか確かめる
-npx wrangler deploy
-npx wrangler secret put GITHUB_APP_ID                                   # App ID を入力
-npx wrangler secret put GITHUB_APP_PRIVATE_KEY < ~/Downloads/<app名>.<日付>.private-key.pem
+npx cf auth login                                                       # cf は Wrangler のログインを引き継がない
+npx cf auth whoami                                                      # デプロイ先のアカウントか確かめる
+npx cf deploy
+npx cf workers secrets update GITHUB_APP_ID --worker cc-discord-notifier-scheduler           # 種類は secret_text を選び、App ID を入力
+npx cf workers secrets update GITHUB_APP_PRIVATE_KEY --worker cc-discord-notifier-scheduler --type secret_text \
+  < ~/Downloads/<app名>.<日付>.private-key.pem
 ```
 
 シークレットを登録するまでの起動は、設定不足のため GitHub へは何も送らずに失敗する。
@@ -126,7 +128,7 @@ npx wrangler secret put GITHUB_APP_PRIVATE_KEY < ~/Downloads/<app名>.<日付>.p
 ### 3. 動作確認
 
 ```bash
-npx wrangler tail          # 次の 15 分の区切りで、ワークフローごとに "ok":true の行が出る
+npx cf observability tail --worker cc-discord-notifier-scheduler   # 次の 15 分の区切りで、ワークフローごとに "ok":true の行が出る
 ```
 
 Actions タブで `notify` / `articles` に `workflow_dispatch` の run が増え、ログの `Log trigger` ステップに `scheduled_at` と遅延が出ていることを確認する。
@@ -141,5 +143,5 @@ Cron Trigger の設定変更は反映まで最大 15 分かかる。
     --jq '.workflow_runs[] | [.created_at, .conclusion] | @tsv'
   ```
 
-- **止める・切り戻す**: `wrangler.jsonc` の `crons` を `[]` にして `npx wrangler deploy` する。GitHub 側の `schedule` は残っているので、通知は以前の頻度で続く。
-- **秘密鍵の交換**: App の設定画面で新しい鍵を作り、`wrangler secret put GITHUB_APP_PRIVATE_KEY` で登録してから古い鍵を削除する。手元に鍵を残していない場合も、この手順で作り直せる。
+- **止める・切り戻す**: `cloudflare.config.ts` の `triggers` を `[]` にして `npx cf deploy` する。GitHub 側の `schedule` は残っているので、通知は以前の頻度で続く。
+- **秘密鍵の交換**: App の設定画面で新しい鍵を作り、`npx cf workers secrets update GITHUB_APP_PRIVATE_KEY --worker cc-discord-notifier-scheduler --type secret_text < <鍵ファイル>` で登録してから古い鍵を削除する。手元に鍵を残していない場合も、この手順で作り直せる。

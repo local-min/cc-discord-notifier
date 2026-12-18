@@ -15,3 +15,6 @@ claude-status-discord/.dev.vars
 .venv-workers/
 python_modules/
 .wrangler/
+
+# Cloudflare CLI (cf) の Build Output・生成型など
+.cloudflare/
