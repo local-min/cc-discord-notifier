@@ -4,10 +4,12 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "dev": "wrangler dev --test-scheduled",
-    "deploy": "wrangler deploy"
+    "dev": "cf dev -- --test-scheduled",
+    "build": "cf build",
+    "deploy": "cf deploy"
   },
   "devDependencies": {
+    "cf": "^1.1.0",
     "wrangler": "^4.173.1"
   }
 }

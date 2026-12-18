@@ -57,7 +57,7 @@ cc-discord-notifier/
 │
 └── scheduler-worker/               # notify / articles を 15 分ごとに起動（JavaScript / Cloudflare Worker）
     ├── README.md
-    ├── wrangler.jsonc
+    ├── cloudflare.config.ts
     ├── src/                        # index.js / github.js
     └── test/
 ```

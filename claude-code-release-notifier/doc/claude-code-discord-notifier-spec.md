@@ -625,7 +625,7 @@ cc-discord-notifier/
 │   ├── .python-version
 │   └── README.md
 └── scheduler-worker/                # 15 分ごとの起動（Cloudflare Worker）
-    ├── wrangler.jsonc               # Cron Trigger と vars
+    ├── cloudflare.config.ts         # Cron Trigger と vars（Cloudflare CLI `cf` の設定）
     ├── package.json
     ├── src/
     │   ├── index.js                 # scheduled ハンドラ（起動とログ）
@@ -656,7 +656,7 @@ cc-discord-notifier/
 | `STATE_PATH` | `state.json` のパス。既定は `state.json` |
 | `TARGET_REPO` | リリースを取得するリポジトリ。既定は `anthropics/claude-code`（通常は変えない） |
 
-**scheduler-worker の設定**（`wrangler.jsonc` の vars と、`wrangler secret put` で登録するシークレット）
+**scheduler-worker の設定**（`cloudflare.config.ts` の vars と、`cf workers secrets update` で登録するシークレット）
 
 | 名称 | 区分 | 内容 |
 | --- | --- | --- |
@@ -734,8 +734,8 @@ keepalive ワークフロー（`keepalive.yml`）は `cron: '41 3 * * 0'`（UTC�
 4. フォークではワークフローが既定で無効になっているため、Actions タブで有効にする。`notify` ワークフローを手動実行し（必要なら `dry_run` を付けて）、疎通を確認する。
 5. scheduler-worker を設定する（[scheduler-worker の README](../../scheduler-worker/README.md) を参照）。
    1. GitHub App を作成する。権限は Repository permissions の `Actions: Read and write` だけにし（`Metadata: Read-only` は自動で付く）、Webhook は無効にして、自分のリポジトリだけにインストールする。App ID と秘密鍵を控える。
-   2. `scheduler-worker/wrangler.jsonc` の `TARGET_REPOSITORY` を自分のリポジトリにする。必要に応じて `DISPATCH_REF` と `WORKFLOWS`（記事通知を使わないなら `notify.yml` だけ）、起動間隔（`triggers.crons`）を変える。
-   3. `npx wrangler deploy` でデプロイし、`wrangler secret put` で `GITHUB_APP_ID` と `GITHUB_APP_PRIVATE_KEY` を登録する。
+   2. `scheduler-worker/cloudflare.config.ts` の `TARGET_REPOSITORY` を自分のリポジトリにする。必要に応じて `DISPATCH_REF` と `WORKFLOWS`（記事通知を使わないなら `notify.yml` だけ）、起動間隔（`triggers.scheduled`）を変える。
+   3. `npx cf auth login` でサインインして `npx cf deploy` でデプロイし、`npx cf workers secrets update` で `GITHUB_APP_ID` と `GITHUB_APP_PRIVATE_KEY` を登録する。
    4. 次の 15 分の区切りで、Actions タブに `workflow_dispatch` の run が増えることを確かめる。
 6. scheduler-worker を設定しない場合も、予備の `schedule` で通知は動く。ただし実行は 1 日数回程度になる（2.5 節）。
 
