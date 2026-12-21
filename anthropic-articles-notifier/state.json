@@ -18,6 +18,7 @@
         "https://www.anthropic.com/research/agents-in-biology",
         "https://www.anthropic.com/research/agents-judgment-calls",
         "https://www.anthropic.com/research/ai-expectations-gap",
+        "https://www.anthropic.com/research/aligning-claude",
         "https://www.anthropic.com/research/alignment-assessment-cybersecurity-incidents",
         "https://www.anthropic.com/research/alignment-assessment-ukaisi",
         "https://www.anthropic.com/research/alignment-faking",
@@ -233,19 +234,16 @@
         "https://www.anthropic.com/research/your-thoughts-on-ai",
         "https://www.anthropic.com/research/zero-days"
       ],
-      "pending": [
-        {
-          "url": "https://www.anthropic.com/research/aligning-claude",
-          "since": "2026-12-21T18:00:43.897696Z",
-          "reason": "unconfirmed",
-          "alerted": false
-        }
-      ],
       "deliveries": [
         {
           "url": "https://www.anthropic.com/research/progress-on-flashprove",
           "message_id": "1583518382060474511",
           "delivered_at": "2026-12-18T16:16:20.752575Z"
+        },
+        {
+          "url": "https://www.anthropic.com/research/aligning-claude",
+          "message_id": "1584631759943762041",
+          "delivered_at": "2026-12-21T18:00:43.897696Z"
         }
       ]
     },
