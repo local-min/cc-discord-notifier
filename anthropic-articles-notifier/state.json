@@ -233,6 +233,14 @@
         "https://www.anthropic.com/research/your-thoughts-on-ai",
         "https://www.anthropic.com/research/zero-days"
       ],
+      "pending": [
+        {
+          "url": "https://www.anthropic.com/research/aligning-claude",
+          "since": "2026-12-21T18:00:43.897696Z",
+          "reason": "unconfirmed",
+          "alerted": false
+        }
+      ],
       "deliveries": [
         {
           "url": "https://www.anthropic.com/research/progress-on-flashprove",
