@@ -257,6 +257,7 @@
         "https://claude.dev/blog/claude-code-in-the-cloud/",
         "https://claude.dev/blog/getting-started-with-claude-code-mods/",
         "https://claude.dev/blog/getting-the-most-out-of-opus-5-5/",
+        "https://claude.dev/blog/getting-the-most-out-of-opus-5-6/",
         "https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/",
         "https://claude.dev/blog/how-we-made-claude-ai-faster/",
         "https://claude.dev/blog/lessons-from-building-claude-code-how-we-use-skills/",
@@ -274,12 +275,11 @@
         "https://claude.dev/blog/what-a-task-costs-on-opus-5-5/",
         "https://claude.dev/blog/which-claude-model-should-you-build-with/"
       ],
-      "pending": [
+      "deliveries": [
         {
           "url": "https://claude.dev/blog/getting-the-most-out-of-opus-5-6/",
-          "since": "2026-12-21T20:45:46.448569Z",
-          "reason": "unconfirmed",
-          "alerted": false
+          "message_id": "1584673291149512727",
+          "delivered_at": "2026-12-21T20:45:46.448569Z"
         }
       ]
     }
