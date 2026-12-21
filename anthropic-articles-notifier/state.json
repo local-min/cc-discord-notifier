@@ -273,6 +273,14 @@
         "https://claude.dev/blog/using-claude-code-the-unreasonable-effectiveness-of-html/",
         "https://claude.dev/blog/what-a-task-costs-on-opus-5-5/",
         "https://claude.dev/blog/which-claude-model-should-you-build-with/"
+      ],
+      "pending": [
+        {
+          "url": "https://claude.dev/blog/getting-the-most-out-of-opus-5-6/",
+          "since": "2026-12-21T20:45:46.448569Z",
+          "reason": "unconfirmed",
+          "alerted": false
+        }
       ]
     }
   }
