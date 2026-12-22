@@ -229,19 +229,12 @@
         "https://www.anthropic.com/research/vibe-physics",
         "https://www.anthropic.com/research/wellbeing-ai-use",
         "https://www.anthropic.com/research/what-work-can-robots-do",
+        "https://www.anthropic.com/research/will-claude-discover-dark-matter",
         "https://www.anthropic.com/research/working-with-ai",
         "https://www.anthropic.com/research/writing-tools-for-agents",
         "https://www.anthropic.com/research/yes-claude-can-do-nine-loops",
         "https://www.anthropic.com/research/your-thoughts-on-ai",
         "https://www.anthropic.com/research/zero-days"
-      ],
-      "pending": [
-        {
-          "url": "https://www.anthropic.com/research/will-claude-discover-dark-matter",
-          "since": "2026-12-22T17:09:27.085342Z",
-          "reason": "unconfirmed",
-          "alerted": false
-        }
       ],
       "deliveries": [
         {
@@ -258,6 +251,11 @@
           "url": "https://www.anthropic.com/research/ai-changing-ai-research",
           "message_id": "1584722363008811190",
           "delivered_at": "2026-12-22T00:00:45.368240Z"
+        },
+        {
+          "url": "https://www.anthropic.com/research/will-claude-discover-dark-matter",
+          "message_id": "1584981262072946802",
+          "delivered_at": "2026-12-22T17:09:27.085342Z"
         }
       ]
     },
