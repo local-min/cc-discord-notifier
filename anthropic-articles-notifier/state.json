@@ -171,6 +171,7 @@
         "https://www.anthropic.com/research/nuclear-safeguards-for-ai",
         "https://www.anthropic.com/research/off-switch-dual-use",
         "https://www.anthropic.com/research/open-source-circuit-tracing",
+        "https://www.anthropic.com/research/oss-scanner-dec-2026",
         "https://www.anthropic.com/research/persona-selection-model",
         "https://www.anthropic.com/research/persona-vectors",
         "https://www.anthropic.com/research/petri-open-source-auditing",
@@ -236,14 +237,6 @@
         "https://www.anthropic.com/research/your-thoughts-on-ai",
         "https://www.anthropic.com/research/zero-days"
       ],
-      "pending": [
-        {
-          "url": "https://www.anthropic.com/research/oss-scanner-dec-2026",
-          "since": "2026-12-22T18:16:19.239488Z",
-          "reason": "unconfirmed",
-          "alerted": false
-        }
-      ],
       "deliveries": [
         {
           "url": "https://www.anthropic.com/research/progress-on-flashprove",
@@ -264,6 +257,11 @@
           "url": "https://www.anthropic.com/research/will-claude-discover-dark-matter",
           "message_id": "1584981262072946802",
           "delivered_at": "2026-12-22T17:09:27.085342Z"
+        },
+        {
+          "url": "https://www.anthropic.com/research/oss-scanner-dec-2026",
+          "message_id": "1584998074671960207",
+          "delivered_at": "2026-12-22T18:16:19.239488Z"
         }
       ]
     },
