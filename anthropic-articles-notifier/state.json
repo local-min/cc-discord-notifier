@@ -237,6 +237,14 @@
         "https://www.anthropic.com/research/your-thoughts-on-ai",
         "https://www.anthropic.com/research/zero-days"
       ],
+      "pending": [
+        {
+          "url": "https://www.anthropic.com/research/tools-for-a-golden-library",
+          "since": "2026-12-23T20:45:47.765908Z",
+          "reason": "unconfirmed",
+          "alerted": false
+        }
+      ],
       "deliveries": [
         {
           "url": "https://www.anthropic.com/research/progress-on-flashprove",
