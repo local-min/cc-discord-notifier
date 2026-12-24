@@ -1,15 +1,8 @@
 {
-  "last_release_id": 493905807,
-  "last_tag_name": "v2.1.357",
-  "last_published_at": "2026-12-23T03:05:04Z",
-  "pending": [
-    {
-      "release_id": 495551376,
-      "tag_name": "v2.1.358",
-      "since": "2026-12-24T04:00:52.557507Z",
-      "alerted": false
-    }
-  ],
+  "last_release_id": 495551376,
+  "last_tag_name": "v2.1.358",
+  "last_published_at": "2026-12-24T03:55:01Z",
+  "pending": [],
   "deliveries": [
     {
       "release_id": 486557951,
@@ -46,6 +39,12 @@
       "tag_name": "v2.1.357",
       "message_id": "1585133845374697564",
       "delivered_at": "2026-12-23T03:15:59.210942Z"
+    },
+    {
+      "release_id": 495551376,
+      "tag_name": "v2.1.358",
+      "message_id": "1585507540425384027",
+      "delivered_at": "2026-12-24T04:00:55.056231Z"
     }
   ]
 }
