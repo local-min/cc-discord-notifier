@@ -2,7 +2,14 @@
   "last_release_id": 493905807,
   "last_tag_name": "v2.1.357",
   "last_published_at": "2026-12-23T03:05:04Z",
-  "pending": [],
+  "pending": [
+    {
+      "release_id": 495551376,
+      "tag_name": "v2.1.358",
+      "since": "2026-12-24T04:00:52.557507Z",
+      "alerted": false
+    }
+  ],
   "deliveries": [
     {
       "release_id": 486557951,
